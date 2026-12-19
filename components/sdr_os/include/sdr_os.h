@@ -246,6 +246,9 @@ int sdr_console_write(const char *buf, size_t len);
 /* printf into a 160-byte stack buffer (longer lines: heap), then sdr_console_write(). */
 int sdr_console_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 int sdr_console_vprintf(const char *fmt, va_list ap);
+/* While set, sdr_console_printf/vprintf (and the log hook) hand their text to fn instead of the USB console. */
+typedef void (*sdr_console_sink_fn)(const char *buf, size_t len);
+void sdr_console_set_sink(sdr_console_sink_fn fn);
 
 /* End of a reply: send what is in the FIFO, then an empty packet. */
 void sdr_console_sync(void);

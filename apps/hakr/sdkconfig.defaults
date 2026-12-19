@@ -1,0 +1,5 @@
+# hakr: settings for both images, on top of components/lte_netif/sdkconfig.lte (8 MB flash: the Cardputer's Stamp-S3A).
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+# CONFIG_ESPTOOLPY_FLASHSIZE_4MB is not set

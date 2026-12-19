@@ -261,6 +261,15 @@ out:
 	(void)esp_sdr_set_freq_corr_ppb(ppb_was);
 }
 
+static scan_listener_fn g_listener;
+volatile bool scan_cancel;
+bool scan_console_stop = true;
+void scan_set_listener(scan_listener_fn fn) { g_listener = fn; }
+static void emit(enum scan_ev_type type, int32_t khz, int points, int n, float seconds, const struct cell *c)
+{
+	if (g_listener) g_listener(&(const struct scan_event){type, khz, points, n, seconds, c});
+}
+
 static int by_khz(const void *a, const void *b)
 {
 	const struct cell *x = a, *y = b;
@@ -274,7 +283,8 @@ int scan_run(const int32_t (*ranges)[2], int nranges, int shifts, struct cell *o
 	for (int r = 0; r < nranges; r++) {
 		P("scan: %ld.%ld - %ld.%ld MHz\n", (long)(ranges[r][0] / 1000), (long)(ranges[r][0] % 1000 / 100),
 		  (long)(ranges[r][1] / 1000), (long)(ranges[r][1] % 1000 / 100));
-		for (int32_t khz = ranges[r][0]; khz <= ranges[r][1] && n < max; khz += 100, points++) {
+		for (int32_t khz = ranges[r][0]; khz <= ranges[r][1] && n < max && !scan_cancel; khz += 100, points++) {
+			emit(SCAN_EV_POINT, khz, points, n, 0, NULL);
 			if (tune_khz(khz) != 0) {
 				unreachable++;
 				continue;
@@ -301,13 +311,16 @@ int scan_run(const int32_t (*ranges)[2], int nranges, int shifts, struct cell *o
 					P("scan: crystal %ld ppb from this cell; offset search now +-15 kHz\n", (long)found[i].ppb);
 				}
 				n += !again;
+				emit(SCAN_EV_CELL, khz, points, n, 0, &out[j]);
 			}
 			if (points % 100 == 99) P("scan: %ld.%ld MHz, %d cells\n", (long)(khz / 1000), (long)(khz % 1000 / 100), n);
 		}
 	}
 	qsort(out, (size_t)n, sizeof(*out), by_khz);
-	P("scan: %d points (%d not tunable), %d cells, %.0f s\n", points, unreachable, n,
-	  (double)(esp_timer_get_time() - t) / 1e6);
+	P("scan: %d points (%d not tunable), %d cells, %.0f s%s\n", points, unreachable, n,
+	  (double)(esp_timer_get_time() - t) / 1e6, scan_cancel ? " (stopped)" : "");
+	emit(SCAN_EV_DONE, 0, points, n, (float)((double)(esp_timer_get_time() - t) / 1e6), NULL);
+	scan_cancel = false;
 	return n;
 }
 
@@ -350,9 +363,9 @@ void scan_lock(int32_t khz, int pci, int shifts)
 		return;
 	}
 	P("lock: %ld.%ld MHz, a line about every second; any key stops\n", (long)(khz / 1000), (long)(khz % 1000 / 100));
-	while (sdr_console_getc() >= 0) {
+	while (scan_console_stop && sdr_console_getc() >= 0) {
 	}
-	for (int s = 0; s < 600 && sdr_console_getc() < 0; s++) {
+	for (int s = 0; s < 600 && !scan_cancel && (!scan_console_stop || sdr_console_getc() < 0); s++) {
 		const int64_t t = esp_timer_get_time();
 		struct cell f[6];
 		const int n = pss_round(shifts, f, 6);
@@ -360,6 +373,7 @@ void scan_lock(int32_t khz, int pci, int shifts)
 		for (int i = 0; i < n; i++)
 			if ((pci < 0 || f[i].pci == pci) && (b < 0 || f[i].signal_db > f[b].signal_db)) b = i;
 		if (b < 0) {
+			emit(SCAN_EV_LOCK, khz, s, 0, 0, NULL);
 			P("lock: no cell%s\n", pci < 0 ? "" : " with this PCI");
 		} else if (!real_cell(&f[b])) {
 			P("lock: PCI %3d here is an image of a cell 16, 32 or 48 MHz away\n", f[b].pci);
@@ -369,12 +383,14 @@ void scan_lock(int32_t khz, int pci, int shifts)
 			memset(bar, '#', (size_t)k);
 			memset(bar + k, '.', (size_t)(20 - k));
 			bar[20] = 0;
+			emit(SCAN_EV_LOCK, khz, s, 1, 0, &f[b]);
 			P("lock: PCI %3d signal %6.1f dB (relative) SNR %5.1f dB [%s] offset %+6.0f Hz\n", f[b].pci,
 			  f[b].signal_db, f[b].snr_db, bar, f[b].cfo_hz);
 		}
 		const int64_t left = 1000000 - (esp_timer_get_time() - t);
 		if (left > 0) sdr_sleep_us((uint32_t)left);
 	}
+	scan_cancel = false;
 	P("lock: stopped\n");
 }
 

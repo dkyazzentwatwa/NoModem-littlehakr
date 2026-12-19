@@ -1,0 +1,38 @@
+menu "hakr"
+    config HAKR_RX_ONLY
+        bool "Receive-only image (LittleHakr scanner)"
+        default y
+        help
+            The receive-only scanner build: the post-link check refuses any transmit symbol.
+
+    config HAKR_TX
+        bool "Lab image: the radio TRANSMITS (LITTLEHAKR_TX=1)"
+        default n
+        help
+            Cabled, shielded lab only, with a test cell you are authorized to use and permission to transmit
+            on its frequencies. Set by apps/hakr/sdkconfig.tx; never in the scan image.
+
+    config HAKR_CARDPUTER_ADV
+        bool "M5 Cardputer ADV: LCD and keyboard front end"
+        default y
+        help
+            Drives the ST7789 LCD and the TCA8418 keyboard with M5Stack's pin map. Turn off for other boards:
+            the terminal UI works everywhere.
+
+    config HAKR_LCD_MADCTL
+        int "ST7789 MADCTL (rotation) byte"
+        default 96
+        depends on HAKR_CARDPUTER_ADV
+        help
+            96 (0x60) is landscape with the keyboard below. Try 160 (0xA0) if the picture is upside down.
+
+    config HAKR_LCD_XOFF
+        int "LCD window x offset"
+        default 40
+        depends on HAKR_CARDPUTER_ADV
+
+    config HAKR_LCD_YOFF
+        int "LCD window y offset"
+        default 53
+        depends on HAKR_CARDPUTER_ADV
+endmenu

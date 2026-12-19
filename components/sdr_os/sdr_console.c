@@ -107,6 +107,23 @@ void sdr_console_sync(void)
 	con_unlock(locked);
 }
 
+/* LittleHakr: while a sink is set, printf/vprintf text (scan progress, ESP_LOG) goes to it instead of the USB
+ * console, so a full-screen UI keeps the terminal. Direct sdr_console_write() calls are not redirected. */
+static sdr_console_sink_fn con_sink;
+
+void sdr_console_set_sink(sdr_console_sink_fn fn) { con_sink = fn; }
+
+static int con_out(const char *buf, size_t len)
+{
+	sdr_console_sink_fn fn = con_sink;
+
+	if (fn != NULL) {
+		fn(buf, len);
+		return 0;
+	}
+	return sdr_console_write(buf, len);
+}
+
 int sdr_console_vprintf(const char *fmt, va_list ap)
 {
 	char line[CON_LINE];
@@ -116,18 +133,18 @@ int sdr_console_vprintf(const char *fmt, va_list ap)
 	va_copy(again, ap);
 	n = vsnprintf(line, sizeof(line), fmt, ap);
 	if (n >= 0 && (size_t)n < sizeof(line)) {
-		(void)sdr_console_write(line, (size_t)n);
+		(void)con_out(line, (size_t)n);
 	} else if (n >= 0) {
 		/* Longer than the stack buffer: format it again on the heap, so the line stays whole. */
 		char *big = malloc((size_t)n + 1U);
 
 		if (big != NULL) {
 			(void)vsnprintf(big, (size_t)n + 1U, fmt, again);
-			(void)sdr_console_write(big, (size_t)n);
+			(void)con_out(big, (size_t)n);
 			free(big);
 		} else {
-			(void)sdr_console_write(line, sizeof(line) - 1U);
-			(void)sdr_console_write("\n", 1U);
+			(void)con_out(line, sizeof(line) - 1U);
+			(void)con_out("\n", 1U);
 		}
 	}
 	va_end(again);

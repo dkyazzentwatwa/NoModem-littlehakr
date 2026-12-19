@@ -44,6 +44,28 @@ void scan_selftest(void);
 /* Non-zero: the scan prints each burst (power, PSS per root), each SSS verdict and each MIB try (`diag`). */
 extern int scan_diag;
 int scan_init(void);
+
+/* LittleHakr hooks: a front end (LCD, terminal UI) can follow a scan without parsing the console text.
+ * The listener runs on the scan task (core 1): copy what you need and return quickly. */
+enum scan_ev_type {
+	SCAN_EV_POINT,	/* a raster point was searched: khz, points, n (cells so far) */
+	SCAN_EV_CELL,	/* a cell was found or improved: cell */
+	SCAN_EV_LOCK,	/* scan_lock sample: cell (NULL: no cell this second), khz */
+	SCAN_EV_DONE,	/* scan_run finished: n cells, points, seconds; the final list is in the caller's array */
+};
+struct scan_event {
+	enum scan_ev_type type;
+	int32_t khz;
+	int points, n;
+	float seconds;
+	const struct cell *cell;
+};
+typedef void (*scan_listener_fn)(const struct scan_event *ev);
+void scan_set_listener(scan_listener_fn fn);
+/* Set to true from any task to end scan_run / scan_lock early; scan_run and scan_lock clear it on exit. */
+extern volatile bool scan_cancel;
+/* true (default): scan_lock also stops on any console key. A full-screen UI that reads the console itself sets false. */
+extern bool scan_console_stop;
 /* The band of a downlink frequency (the common one when bands overlap), 0 if none. */
 int scan_band(int32_t khz);
 

@@ -1,0 +1,6 @@
+# The lab image (LITTLEHAKR_TX=1): the radio may transmit. Cabled, shielded lab only; see CMakeLists.txt.
+# One switch replaces the scattered gates of the example apps (LTE_SOCKETS_LAB, MHZ20_LAB, "i-am-cabled").
+CONFIG_HAKR_RX_ONLY=n
+CONFIG_HAKR_TX=y
+CONFIG_LTE_NETIF_ALLOW_TX=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=5120

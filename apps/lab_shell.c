@@ -71,7 +71,8 @@ static void run(const struct lab_shell *app, char *text)
 	}
 }
 
-void lab_shell_run(const struct lab_shell *app)
+/* leave: NULL (never returns) or a flag a command sets to hand the console back to the caller. */
+void lab_shell_loop(const struct lab_shell *app, volatile bool *leave)
 {
 	size_t len = 0, received = 0;	/* received counts past the buffer: a too long line is refused */
 	bool after_cr = false, echoed = false;
@@ -102,6 +103,7 @@ void lab_shell_run(const struct lab_shell *app)
 			memset(line, 0, sizeof(line));	/* a data line holds the SIM keys */
 			len = received = 0;
 			echoed = false;
+			if (leave && *leave) return;
 			if (!expected) prompt();
 		} else if (ch == 0x03) {	/* Ctrl-C */
 			memset(line, 0, sizeof(line));
@@ -127,4 +129,9 @@ void lab_shell_run(const struct lab_shell *app)
 			}
 		}
 	}
+}
+
+void lab_shell_run(const struct lab_shell *app)
+{
+	for (;;) lab_shell_loop(app, NULL);
 }

@@ -1,0 +1,3 @@
+# The scan image: the receive-only decoders for any cell (run-time REG tables, 4-port MIB). No transmit.
+CONFIG_LTE_PHY_ANY_CELL=y
+CONFIG_HAKR_RX_ONLY=y

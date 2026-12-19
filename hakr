@@ -1,0 +1,105 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# hakr: one command for LittleHakr (apps/hakr): set up ESP-IDF, build, flash, and open the terminal UI.
+#
+#   ./hakr setup                 install ESP-IDF 6.1.1 (~/esp/esp-idf-v6.1.1) if it is missing
+#   ./hakr build [scan|lab]      scan (default): receive-only scanner.  lab: LITTLEHAKR_TX=1, the radio TRANSMITS
+#   ./hakr flash [scan|lab] [port]
+#   ./hakr term [port]           the ANSI terminal UI (q: plain shell, `ui`: back; Ctrl-] quits)
+#   ./hakr run [scan|lab] [port] build, flash, open the terminal
+#   ./hakr clean [scan|lab]
+#
+# Cardputer ADV: to flash, hold the side button (G0), plug in USB-C or tap reset, then release; replug (or reset)
+# to run. The console and the UI use the native USB port. Environment: HAKR_IDF = ESP-IDF 6.1.1 folder.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+IDF=${HAKR_IDF:-$HOME/esp/esp-idf-v6.1.1}
+
+die() { echo "hakr: $*" >&2; exit 1; }
+
+load_idf() {
+	[ -f "$IDF/export.sh" ] || die "ESP-IDF not found at $IDF: run ./hakr setup"
+	unset IDF_PATH
+	export IDF_PATH=$IDF
+	# shellcheck disable=SC1091
+	. "$IDF/export.sh" > /dev/null 2>&1 || die "could not load ESP-IDF ($IDF/export.sh): run ./hakr setup"
+}
+
+port_of() {
+	if [ -n "${1:-}" ]; then echo "$1"; return; fi
+	local p
+	for p in /dev/cu.usbmodem* /dev/ttyACM* /dev/cu.usbserial* /dev/ttyUSB*; do
+		[ -e "$p" ] && { echo "$p"; return; }
+	done
+	die "no serial port found: plug the board in (native USB port), or give the port"
+}
+
+mode_of() { case "${1:-scan}" in scan | lab) echo "${1:-scan}" ;; *) die "mode is scan or lab, not $1" ;; esac; }
+
+build_dir() { echo "$here/.build/hakr-$1"; }
+
+cmd_setup() {
+	if [ -f "$IDF/export.sh" ]; then echo "ESP-IDF is at $IDF"; else
+		mkdir -p "$(dirname "$IDF")"
+		git clone --depth 1 --branch v6.1.1 --recursive --shallow-submodules https://github.com/espressif/esp-idf.git "$IDF"
+	fi
+	(cd "$IDF" && ./install.sh esp32s3)
+	echo "done: ./hakr build"
+}
+
+cmd_build() {
+	local m b
+	m=$(mode_of "${1:-}")
+	b=$(build_dir "$m")
+	load_idf
+	if [ "$m" = lab ]; then
+		export LITTLEHAKR_TX=1
+		echo "hakr: LAB image: the radio TRANSMITS when attached. Cabled/shielded lab, a test cell you are authorized"
+		echo "      to use, permission to transmit on its frequencies. Cell: private/lab_cell/sdkconfig.cell."
+	else
+		unset LITTLEHAKR_TX
+	fi
+	mkdir -p "$b"
+	if [ ! -f "$b/build.ninja" ]; then
+		idf.py -C "$here/apps/hakr" -B "$b" -D "SDKCONFIG=$b/sdkconfig" set-target esp32s3
+	fi
+	ninja -C "$b"
+	echo "hakr: built $b/hakr.bin"
+}
+
+cmd_flash() {
+	local m b p
+	m=$(mode_of "${1:-}")
+	b=$(build_dir "$m")
+	[ -f "$b/build.ninja" ] || die "not built: ./hakr build $m"
+	p=$(port_of "${2:-}")
+	load_idf
+	[ "$m" = lab ] && export LITTLEHAKR_TX=1
+	idf.py -C "$here/apps/hakr" -B "$b" -D "SDKCONFIG=$b/sdkconfig" -p "$p" flash
+}
+
+cmd_term() {
+	local p
+	p=$(port_of "${1:-}")
+	load_idf
+	echo "hakr: $p (Ctrl-] quits). Keys: s scan, l lock, x stop, h hide ids, w width, q shell, ? help"
+	python -m serial.tools.miniterm --raw --exit-char 29 "$p" 115200
+}
+
+cmd_clean() {
+	local m
+	m=$(mode_of "${1:-}")
+	rm -rf "$(build_dir "$m")"
+	echo "hakr: cleaned $m"
+}
+
+case "${1:-help}" in
+	setup) cmd_setup ;;
+	build) cmd_build "${2:-}" ;;
+	flash) cmd_flash "${2:-}" "${3:-}" ;;
+	term) cmd_term "${2:-}" ;;
+	run) cmd_build "${2:-}"; cmd_flash "${2:-}" "${3:-}"; sleep 2; cmd_term "${3:-}" ;;
+	clean) cmd_clean "${2:-}" ;;
+	*) sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

@@ -279,6 +279,7 @@ Step by step, with hardware, crystal and troubleshooting: **[Getting started](do
 - [How it works](docs/how-it-works.md): the parts and how a connection is set up.
 - [Sockets over LTE](docs/sockets.md): the API (`lte_netif_*`), events and limits for your own app.
 - [Roadmap](docs/roadmap.md): what comes next.
+- [LittleHakr](docs/hakr.md): full-screen UI for the Cardputer ADV and any USB serial terminal; `./hakr` builds and flashes it.
 
 <details>
 <summary><b>Limits</b></summary>
@@ -308,6 +309,7 @@ Step by step, with hardware, crystal and troubleshooting: **[Getting started](do
 | `apps/cell_scan` | The cell scanner (receive only, no SIM): the default firmware |
 | `apps/lte_sockets` | Example: 10 MHz, DNS + UDP + TCP |
 | `apps/mhz20` | Test console for the 20 MHz cell |
+| `apps/hakr` | LittleHakr: scanner UI (LCD + terminal), scan image and lab image ([docs](docs/hakr.md)) |
 | `components/lte_netif` | The network interface: the only API an app needs |
 | `components/lte_ue` | LTE protocol stack (connection, session, NAS, RRC, PDCP, SoftSIM) |
 | `components/lte_phy` | LTE signal processing, shared |

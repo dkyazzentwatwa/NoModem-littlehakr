@@ -20,5 +20,7 @@ struct lab_shell {
 /* Read a line, run it, print the "lte> " prompt; forever. scripts/load_sim.py relies on the echo, the prompt,
  * Ctrl-C, and "SoftSIM ready" before the hex line. */
 void lab_shell_run(const struct lab_shell *app) __attribute__((noreturn));
+/* The same, but returns after the command that set *leave (LittleHakr: back to the full-screen UI). */
+void lab_shell_loop(const struct lab_shell *app, volatile bool *leave);
 
 #endif /* LAB_SHELL_H_ */
