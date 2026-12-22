@@ -12,6 +12,24 @@
 
 </div>
 
+<div align="center">
+
+<img src="docs/img/photo-vision.jpg" alt="Radio Vision waterfall on the Cardputer ADV" width="100%">
+<br><sub><b>Radio Vision:</b> a live waterfall of 2.4 GHz (Wi-Fi and Bluetooth)</sub>
+
+</div>
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/img/photo-splash.jpg" alt="LittleHakr splash screen, receive only" width="100%"><br><sub><b>Splash screen</b></sub></td>
+<td width="50%" align="center"><img src="docs/img/photo-menu.jpg" alt="LittleHakr main menu" width="100%"><br><sub><b>Main menu</b></sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/img/photo-lock.jpg" alt="Lock screen with live signal from one cell tower, cell ID blurred" width="100%"><br><sub><b>Lock on a tower</b> (cell ID blurred)</sub></td>
+<td width="50%" align="center"><img src="docs/img/photo-help.jpg" alt="Help screen listing the keys" width="100%"><br><sub><b>Keys</b></sub></td>
+</tr>
+</table>
+
 > **This is a fork.** This is a modified version of
 > [NoModem](https://github.com/jonathanmuller/NoModem) by its original author, which makes an ESP32-S3 do
 > LTE (4G) in software. All the hard radio work is theirs. This fork adds a **screen-and-keyboard interface** for
