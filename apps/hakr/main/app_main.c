@@ -100,9 +100,11 @@ void app_main(void)
 		P("littlehakr: could not start (%s)\n", build_stamp);
 		return;
 	}
+	/* The radio and the scanner take their memory first: the UI tasks and drivers get what is left. */
+	for (int i = 0; i < 200 && !S.init_done; i++) vTaskDelay(pdMS_TO_TICKS(50));
 #ifdef CONFIG_HAKR_CARDPUTER_ADV
 	hakr_lcd_start();
 #endif
-	if (xTaskCreatePinnedToCore(ui_task, "ui", 8192, NULL, 4, NULL, UI_CORE) != pdPASS)
+	if (xTaskCreatePinnedToCore(ui_task, "ui", 5120, NULL, 4, NULL, UI_CORE) != pdPASS)
 		P("littlehakr: no memory for the UI task\n");
 }

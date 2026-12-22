@@ -146,10 +146,11 @@ int hakr_init(void)
 	ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, ESP_EVENT_ANY_ID, on_ip, NULL));
 	ESP_ERROR_CHECK(esp_event_handler_register(LTE_EVENT, ESP_EVENT_ANY_ID, on_lte, NULL));
 	hakr_lock();
-	S.screen = HS_ATTACH;
+	S.screen = HS_SPLASH;
 	S.att.dl_khz = config.tower.dl_khz;
 	S.att.pci = config.tower.pci;
 	S.att.st = HA_IDLE;
+	S.init_done = true;
 	hakr_unlock();
 	hakr_log("lab image: TRANSMITS when attached");
 	if (xTaskCreatePinnedToCore(lab_task, "lab", 6144, NULL, 4, NULL, LAB_CORE) != pdPASS) return -1;

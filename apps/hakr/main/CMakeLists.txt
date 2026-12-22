@@ -1,8 +1,8 @@
 set(repo ${CMAKE_CURRENT_LIST_DIR}/../../..)
 set(scan ${CMAKE_CURRENT_LIST_DIR}/../../cell_scan/main)
 
-set(ui "app_main.c" "hakr_model.c" "hakr_screen.c" "hakr_term.c" "hakr_lcd.c" "../../lab_shell.c")
-set(drivers esp_driver_spi esp_driver_i2c esp_driver_gpio)
+set(ui "app_main.c" "hakr_model.c" "hakr_screen.c" "hakr_term.c" "hakr_lcd.c" "hakr_sd.c" "../../lab_shell.c")
+set(drivers esp_driver_spi esp_driver_i2c esp_driver_gpio esp_driver_sdspi sdmmc fatfs vfs)
 
 if(DEFINED ENV{LITTLEHAKR_TX})
   # Lab image: the sign-in path (lte_netif); no scanner.

@@ -42,9 +42,10 @@ int scan_band(int32_t khz)
 
 int scan_init(void)
 {
-	g_x0 = malloc(sizeof(float) * 4 * 1024);
-	g_x1 = g_x0 ? g_x0 + 2 * 1024 : NULL;
-	if (!g_x0 || pss_init() != 0) return -ENOMEM;
+	/* Two 8 KB buffers, not one 16 KB block: a fragmented heap (the Cardputer image) often has no 16 KB hole. */
+	g_x0 = malloc(sizeof(float) * 2 * 1024);
+	g_x1 = malloc(sizeof(float) * 2 * 1024);
+	if (!g_x0 || !g_x1 || pss_init() != 0) return -ENOMEM;
 	return sdr_phy_worker_start_on(0); /* the SIB1 decoder hands FFTs to the other core */
 }
 
@@ -383,6 +384,8 @@ void scan_lock(int32_t khz, int pci, int shifts)
 			memset(bar, '#', (size_t)k);
 			memset(bar + k, '.', (size_t)(20 - k));
 			bar[20] = 0;
+			f[b].khz = khz;
+			f[b].band = scan_band(khz);
 			emit(SCAN_EV_LOCK, khz, s, 1, 0, &f[b]);
 			P("lock: PCI %3d signal %6.1f dB (relative) SNR %5.1f dB [%s] offset %+6.0f Hz\n", f[b].pci,
 			  f[b].signal_db, f[b].snr_db, bar, f[b].cfo_hz);

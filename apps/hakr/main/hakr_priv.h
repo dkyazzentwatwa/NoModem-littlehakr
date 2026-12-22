@@ -15,9 +15,9 @@
 #define HAKR_LOG_LINES 6
 #define HAKR_HIST 40
 
-enum hakr_screen_id { HS_LIST, HS_MENU, HS_LOCK, HS_HELP, HS_ATTACH };
+enum hakr_screen_id { HS_SPLASH, HS_HOME, HS_LIST, HS_MENU, HS_LOCK, HS_HELP, HS_ATTACH };
 enum hakr_mode { HM_IDLE, HM_SCAN, HM_LOCK, HM_BUSY };
-enum hakr_cmd_type { HC_SCAN, HC_LOCK, HC_SELFTEST };
+enum hakr_cmd_type { HC_SCAN, HC_LOCK, HC_SELFTEST, HC_XTAL, HC_SAVE };
 
 struct hakr_cmd {
 	enum hakr_cmd_type type;
@@ -46,8 +46,10 @@ struct hakr_state {
 	uint32_t rev;				/* bumped on every change: front ends redraw when it moves */
 	enum hakr_screen_id screen;
 	enum hakr_mode mode;
+	volatile bool init_done;		/* the radio start-up finished (ok or not) */
 	bool ready, hide_ids, xtal_known, lock_have;
-	int preset, menu_sel;
+	int preset, menu_sel, home_sel;
+	int64_t splash_t0;			/* us, set at the first draw */
 	int32_t scan_lo, scan_hi, cur_khz, lock_khz;
 	int points, ncells_live, lock_t;
 	int32_t xtal_ppb;
@@ -66,6 +68,8 @@ void hakr_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 int hakr_send(enum hakr_cmd_type type, int a, int b);
 void hakr_request_shell(void);
 void hakr_model_init(void);
+/* Write data to the next free /hakr/scanNNN.csv on the SD card. 0, or -ENODEV (no card) / -EIO. name gets the file name. */
+int hakr_sd_save(const char *data, size_t len, char *name, size_t name_len);
 /* Scan image: end the running scan or lock. Lab image: end the link. */
 void hakr_stop(void);
 /* Lab image: sign in to / leave the lab cell. Scan image: nothing. */

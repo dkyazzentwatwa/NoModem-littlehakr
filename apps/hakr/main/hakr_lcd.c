@@ -215,4 +215,4 @@ static void lcd_task(void *arg)
 	}
 }
 
-void hakr_lcd_start(void) { xTaskCreatePinnedToCore(lcd_task, "lcd", 6144, NULL, 3, NULL, 0); }
+void hakr_lcd_start(void) { xTaskCreatePinnedToCore(lcd_task, "lcd", 4608, NULL, 3, NULL, 0); }

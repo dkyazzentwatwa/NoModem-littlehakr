@@ -74,7 +74,7 @@ void hakr_term_run(void)
 		while ((k = next_key(&state)) != HK_NONE || state == 1) {
 			if (k == HK_NONE) break;
 			got = 1;
-			if (k == 'w') wi = (wi + 1) % 3, sdr_console_write("\x1b[2J", 4);
+			if (k == 'W') wi = (wi + 1) % 3, sdr_console_write("\x1b[2J", 4);
 			else if (k == 'R') sdr_console_write("\x1b[2J", 4);
 			else hakr_key(k);
 		}

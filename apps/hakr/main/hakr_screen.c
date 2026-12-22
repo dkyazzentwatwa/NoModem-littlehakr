@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_timer.h"
+
 #include "hakr_priv.h"
 
 static uint32_t drawn_rev[2] = {~0u, ~0u};
@@ -66,6 +68,115 @@ static void logs(struct hakr_grid *g, int first, int n)
 	for (int i = 0; i < n; i++) put(g, first + i, 0, A_DIM, "%s", S.log[HAKR_LOG_LINES - n + i]);
 }
 
+
+/* ---- splash and home menu ---- */
+#define SPLASH_MS 4000
+
+static const char *const big[4][5] = {
+	{"#...#", "#...#", "#####", "#...#", "#...#"}, /* H */
+	{".###.", "#...#", "#####", "#...#", "#...#"}, /* A */
+	{"#...#", "#..#.", "###..", "#..#.", "#...#"}, /* K */
+	{"####.", "#...#", "####.", "#..#.", "#...#"}, /* R */
+};
+
+static void compose_splash(struct hakr_grid *g, int ms)
+{
+	const int oy = g->rows > 16 ? (g->rows - 16) / 2 : 0;
+	const int w = g->cols < 40 ? g->cols : 40;
+	/* a signal wave that scrolls */
+	static const char lv[] = " .:-=+*#";
+	char wave[HAKR_COLS_MAX + 1];
+	for (int i = 0; i < w; i++) {
+		const float a = sinf((float)i * 0.45f - (float)ms * 0.012f) * sinf((float)i * 0.11f + (float)ms * 0.003f);
+		wave[i] = lv[(int)((a * 0.5f + 0.5f) * 7.0f)];
+	}
+	wave[w] = 0;
+	put(g, oy + 1, (g->cols - w) / 2, A_DIM, "%s", wave);
+	put(g, oy + 3, (g->cols - 11) / 2, A_ACC, "L I T T L E");
+	const int shown = ms / 450 > 4 ? 4 : ms / 450;
+	const int x0 = (g->cols - 23) / 2;
+	for (int l = 0; l < shown; l++)
+		for (int r = 0; r < 5; r++)
+			for (int c = 0; c < 5; c++)
+				if (big[l][r][c] == '#') {
+					g->ch[oy + 4 + r][x0 + l * 6 + c] = '#';
+					g->at[oy + 4 + r][x0 + l * 6 + c] = A_INV | A_ACC;
+				}
+	put(g, oy + 10, (g->cols - 30) / 2, A_NORM, "LTE tower scanner for ESP32-S3");
+#ifdef CONFIG_HAKR_TX
+	put(g, oy + 11, (g->cols - 22) / 2, A_BAD, "LAB IMAGE: TRANSMITS");
+#else
+	put(g, oy + 11, (g->cols - 12) / 2, A_GOOD, "RECEIVE ONLY");
+#endif
+	put(g, oy + 13, (g->cols - 28) / 2, A_DIM, "%s", "check local rules before use");
+	const int bw = w - 4, k = bw * (ms > SPLASH_MS ? SPLASH_MS : ms) / SPLASH_MS;
+	char b[HAKR_COLS_MAX + 1];
+	for (int i = 0; i < bw; i++) b[i] = i < k ? '=' : '-';
+	b[bw] = 0;
+	put(g, oy + 14, (g->cols - bw) / 2, A_ACC, "%s", b);
+	put(g, g->rows - 1, 0, A_DIM, " any key: skip");
+}
+
+enum home_item { HI_SCAN, HI_CELLS, HI_LOCK, HI_SAVE, HI_TEST, HI_HIDE, HI_HELP, HI_ATTACH };
+#ifdef CONFIG_HAKR_TX
+static const enum home_item home_items[] = {HI_ATTACH, HI_HIDE, HI_HELP};
+#else
+static const enum home_item home_items[] = {HI_SCAN, HI_CELLS, HI_LOCK, HI_SAVE, HI_TEST, HI_HIDE, HI_HELP};
+#endif
+#define HOME_N ((int)(sizeof(home_items) / sizeof(home_items[0])))
+
+static void home_label(enum home_item it, char *t, size_t n)
+{
+	switch (it) {
+	case HI_SCAN: snprintf(t, n, "Scan for towers"); break;
+	case HI_CELLS: snprintf(t, n, "Cell list (%d)", S.ncells); break;
+	case HI_LOCK: snprintf(t, n, "Lock on selected cell"); break;
+	case HI_SAVE: snprintf(t, n, "Save session to SD"); break;
+	case HI_TEST: snprintf(t, n, "Self test"); break;
+	case HI_HIDE: snprintf(t, n, "Hide IDs: %s", S.hide_ids ? "ON" : "off"); break;
+	case HI_HELP: snprintf(t, n, "Help and keys"); break;
+	case HI_ATTACH: snprintf(t, n, "Lab link (TRANSMITS)"); break;
+	}
+}
+
+static void compose_home(struct hakr_grid *g)
+{
+	title(g, !S.ready ? "STARTING" : S.mode == HM_SCAN ? "SCANNING" : S.mode == HM_LOCK ? "LOCKED" : S.mode == HM_BUSY ? "TEST" : "READY");
+	put(g, 1, 0, A_DIM, "%s", S.ncells ? "last scan kept" : "pick an action");
+	if (S.hide_ids) put(g, 1, g->cols - 10, A_WARN, "IDs HIDDEN");
+	for (int i = 0; i < HOME_N && 3 + i < g->rows - 2; i++) {
+		char t[32];
+		home_label(home_items[i], t, sizeof(t));
+		put(g, 3 + i, 0, A_NORM | (i == S.home_sel ? A_INV : 0), "%c%d %-30s", i == S.home_sel ? '>' : ' ', i + 1, t);
+	}
+	logs(g, g->rows - 2, 1);
+	footer(g, "up/down  Enter  1-9 jump");
+}
+
+static void home_go(enum home_item it)
+{
+	switch (it) {
+	case HI_SCAN: S.screen = HS_MENU; break;
+	case HI_CELLS: S.screen = HS_LIST; break;
+	case HI_LOCK:
+		if (S.ncells == 0) hakr_log("scan first, then lock a cell");
+		else if (S.mode != HM_IDLE) hakr_log("busy: press x to stop first");
+		else hakr_send(HC_LOCK, (int)S.cells[S.sel].khz, S.cells[S.sel].pci), S.screen = HS_LOCK;
+		break;
+	case HI_SAVE:
+		if (S.mode != HM_IDLE) hakr_log("stop the scan first (x)");
+		else hakr_send(HC_SAVE, 0, 0);
+		break;
+	case HI_TEST:
+		if (S.mode == HM_IDLE) hakr_send(HC_SELFTEST, 0, 0), S.screen = HS_LIST;
+		else hakr_log("busy: press x to stop first");
+		break;
+	case HI_HIDE: S.hide_ids = !S.hide_ids; break;
+	case HI_HELP: S.screen = HS_HELP; break;
+	case HI_ATTACH: S.screen = HS_ATTACH; break;
+	}
+}
+
 static void compose_list(struct hakr_grid *g)
 {
 	char st[24];
@@ -108,7 +219,7 @@ static void compose_list(struct hakr_grid *g)
 		for (int i = 21; i < 26 && i < g->cols; i++) g->at[first + r][i] = snr_attr(c->snr_db) | sel;
 	}
 	logs(g, g->rows - 1 - nlog, nlog);
-	footer(g, small ? "s scan l lock x stop h ids ?" : "s:scan l:lock x:stop h:hide ids t:test ?:help");
+	footer(g, small ? "s scan l lock w save Del menu" : "s:scan l:lock w:save x:stop h:ids Del:menu ?:help");
 }
 
 static void compose_menu(struct hakr_grid *g)
@@ -118,7 +229,7 @@ static void compose_menu(struct hakr_grid *g)
 	for (int i = 0; i < hakr_npresets && 3 + i < g->rows - 1; i++)
 		put(g, 3 + i, 0, A_NORM | (i == S.menu_sel ? A_INV : 0), "%c%d %s", i == S.menu_sel ? '>' : ' ', i + 1,
 		    hakr_presets[i].name);
-	footer(g, "up/down Enter  Esc back");
+	footer(g, "up/down Enter  Del back");
 }
 
 static void compose_lock(struct hakr_grid *g)
@@ -152,7 +263,7 @@ static void compose_lock(struct hakr_grid *g)
 	line[w] = 0;
 	put(g, g->rows - 4, 0, A_DIM, "SNR history, 1 s per column");
 	put(g, g->rows - 3, 1, A_GOOD, "%s", line);
-	footer(g, "x/Esc stop  h hide ids");
+	footer(g, "x stop  c set xtal  h ids");
 }
 
 static void compose_attach(struct hakr_grid *g)
@@ -181,9 +292,9 @@ static void compose_help(struct hakr_grid *g)
 {
 	title(g, "HELP");
 	static const char *const h[] = {
-		"s   pick a band, scan", "l   lock selected cell", "x   stop scan or lock", "h   hide cell IDs (filming)",
-		"t   self test", "up/down  j/k  move", "w   terminal width", "q   plain lte> shell", "?   this help",
-		"receive only, no transmit",
+		"Del/Esc  back to the menu", "s   pick a band, scan", "l   lock selected cell", "c   (in lock) set crystal", "w   save session to SD", "x   stop scan or lock",
+		"h   hide cell IDs (filming)", "up/down  j/k  move", "W   terminal width (phone)", "q   plain lte> shell (phone)",
+		"Fn+; , . /  = arrows",
 	};
 	for (int i = 0; i < (int)(sizeof(h) / sizeof(h[0])) && 2 + i < g->rows - 1; i++) put(g, 2 + i, 1, A_NORM, "%s", h[i]);
 	footer(g, "any key: back");
@@ -192,38 +303,63 @@ static void compose_help(struct hakr_grid *g)
 bool hakr_compose(struct hakr_grid *g, int fe)
 {
 	hakr_lock();
-	const bool changed = S.rev != drawn_rev[fe] || g->cols != drawn_cols[fe] || g->rows != drawn_rows[fe];
-	drawn_rev[fe] = S.rev;
-	drawn_cols[fe] = g->cols;
-	drawn_rows[fe] = g->rows;
+	bool changed = S.rev != drawn_rev[fe] || g->cols != drawn_cols[fe] || g->rows != drawn_rows[fe];
 	for (int r = 0; r < g->rows; r++) {
 		memset(g->ch[r], ' ', (size_t)g->cols);
 		g->ch[r][g->cols] = 0;
 		memset(g->at[r], A_NORM, (size_t)g->cols);
 	}
+	bool animating = false;
+	if (S.screen == HS_SPLASH) {
+		const int64_t now = esp_timer_get_time();
+		if (!S.splash_t0) S.splash_t0 = now;
+		const int ms = (int)((now - S.splash_t0) / 1000);
+		if (ms >= SPLASH_MS) S.screen = HS_HOME, S.rev++;
+		else compose_splash(g, ms), animating = true;
+	}
 	switch (S.screen) {
+	case HS_SPLASH: break;
+	case HS_HOME: compose_home(g); break;
 	case HS_LIST: compose_list(g); break;
 	case HS_MENU: compose_menu(g); break;
 	case HS_LOCK: compose_lock(g); break;
 	case HS_HELP: compose_help(g); break;
 	case HS_ATTACH: compose_attach(g); break;
 	}
+	changed = changed || S.rev != drawn_rev[fe];
+	drawn_rev[fe] = S.rev;
+	drawn_cols[fe] = g->cols;
+	drawn_rows[fe] = g->rows;
 	hakr_unlock();
-	return changed;
+	return changed || animating;
 }
 
 void hakr_key(int key)
 {
 	hakr_lock();
 	S.rev++;
+	const bool back = key == HK_ESC || key == HK_BACKSPACE;
 	switch (S.screen) {
+	case HS_SPLASH:
+		S.screen = HS_HOME;
+		break;
+	case HS_HOME:
+		if (key == HK_UP || key == 'k') S.home_sel = S.home_sel > 0 ? S.home_sel - 1 : 0;
+		else if (key == HK_DOWN || key == 'j') S.home_sel = S.home_sel < HOME_N - 1 ? S.home_sel + 1 : S.home_sel;
+		else if (key >= '1' && key < '1' + HOME_N) S.home_sel = key - '1', home_go(home_items[S.home_sel]);
+		else if (key == HK_ENTER) home_go(home_items[S.home_sel]);
+		else if (key == '?') S.screen = HS_HELP;
+		else if (key == 'h') S.hide_ids = !S.hide_ids;
+		else if (key == 'q') hakr_request_shell();
+		break;
 	case HS_ATTACH:
-		if (key == 'a') hakr_attach_toggle();
+		if (back) S.screen = HS_HOME;
+		else if (key == 'a') hakr_attach_toggle();
 		else if (key == 'x') hakr_stop();
 		else if (key == 'q') hakr_request_shell();
 		break;
 	case HS_HELP:
-		S.screen = HS_LIST;
+		S.screen = HS_HOME;
 		break;
 	case HS_MENU:
 		if (key == HK_UP || key == 'k') S.menu_sel = S.menu_sel > 0 ? S.menu_sel - 1 : 0;
@@ -233,13 +369,17 @@ void hakr_key(int key)
 			if (S.mode == HM_IDLE) hakr_send(HC_SCAN, S.menu_sel, 0);
 			else hakr_log("busy: press x to stop first");
 			S.screen = HS_LIST;
-		} else if (key == HK_ESC || key == 'q') {
-			S.screen = HS_LIST;
+		} else if (back || key == 'q') {
+			S.screen = HS_HOME;
 		}
 		break;
 	case HS_LOCK:
 		if (key == 'h') S.hide_ids = !S.hide_ids;
-		else if (key == 'x' || key == HK_ESC || key == 'q') {
+		else if (key == 'c' && S.lock_have) { /* set the crystal from this cell's offset, then rescan */
+			hakr_send(HC_XTAL, (int)S.lock.cfo_hz, S.lock_khz);
+			hakr_stop();
+			S.screen = HS_LIST;
+		} else if (key == 'x' || back || key == 'q') {
 			hakr_stop();
 			S.screen = HS_LIST;
 		}
@@ -247,7 +387,9 @@ void hakr_key(int key)
 	case HS_LIST:
 		if (key == HK_UP || key == 'k') S.sel = S.sel > 0 ? S.sel - 1 : 0;
 		else if (key == HK_DOWN || key == 'j') S.sel = S.sel < S.ncells - 1 ? S.sel + 1 : S.sel;
+		else if (back) S.screen = HS_HOME;
 		else if (key == 's') S.screen = HS_MENU;
+		else if (key == 'w') hakr_send(HC_SAVE, 0, 0);
 		else if (key == 'x') hakr_stop();
 		else if (key == 'h') S.hide_ids = !S.hide_ids;
 		else if (key == '?') S.screen = HS_HELP;
