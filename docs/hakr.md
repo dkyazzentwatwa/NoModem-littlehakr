@@ -24,21 +24,27 @@ the lab image too.
 Hold the side button (G0), plug in USB-C (or tap reset), release, then `./hakr flash scan`. Replug to run.
 The console is the native USB port; the UI draws on the LCD and on the terminal at the same time.
 
-## Keys (LCD keyboard and terminal)
+## Screens and keys (LCD keyboard and terminal)
+
+A 4 s splash, then the **main menu** (scan, cell list, lock, save to SD, self test, hide IDs, help). `1`-`7` jump to an
+item, Enter runs it, **Del** goes back to the menu from every screen.
 
 | Key | Action |
 |---|---|
 | `s` | pick a band, scan (`1`-`7` or arrows + Enter) |
 | `l` / Enter | lock the selected cell: live SNR meter and history |
+| `c` | (lock screen) set the crystal from this cell's offset, then rescan |
+| `w` | save the cell list to `/hakr/scanNNN.csv` on the SD card |
 | `x` | stop a scan or lock |
-| `h` | hide cell IDs (PCI, TAC, cell ID, operator) for filming |
-| `t` | self test |
+| `h` | hide cell IDs (PCI, TAC, cell ID, operator) on screen and in saved files |
 | `q` | plain `lte>` shell (terminal only); `ui` returns |
-| `w` | terminal width: 40, 52 or 64 columns |
+| `W` | terminal width: 40, 52 or 64 columns |
 | `?` | help |
 
-On the Cardputer, arrows are Fn + `;` `,` `.` `/` (up, left, down, right); Fn + `` ` `` is Esc.
+On the Cardputer, arrows are Fn + `;` `,` `.` `/` (up, left, down, right); Fn + `` ` `` is Esc, Del is Backspace.
 The terminal wants a screen of 40-64 columns and 22 rows; `Ctrl-]` quits `./hakr term`.
+
+The SD card is mounted only while a save runs (the S3 has no PSRAM). Pins: CS G12, MOSI G14, CLK G40, MISO G39.
 
 ## Lab image
 
@@ -58,5 +64,5 @@ rework or a shielded box.
 
 ## What is hardware-tested
 
-Nothing yet: both images build and the screen layouts were checked on a PC; the LCD offsets and rotation
-(`HAKR_LCD_*` in menuconfig), the keyboard and the radio on the Cardputer ADV still need a first run.
+On a Cardputer ADV: LCD, keyboard, scan, lock meter, the `c` crystal key and the terminal UI over USB.
+Not yet: saving to the SD card, the lab image, an Android phone terminal.
