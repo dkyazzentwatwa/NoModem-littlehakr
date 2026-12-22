@@ -1,6 +1,6 @@
 <div align="center">
 
-# LittleHakr
+# NoModem LittleHakr version
 
 **A pocket LTE tower scanner for the M5 Cardputer ADV, built on NoModem.**
 
@@ -12,7 +12,7 @@
 
 </div>
 
-> **This is a fork.** LittleHakr is a modified version of
+> **This is a fork.** This is a modified version of
 > [NoModem](https://github.com/jonathanmuller/NoModem) by its original author, which makes an ESP32-S3 do
 > LTE (4G) in software. All the hard radio work is theirs. This fork adds a **screen-and-keyboard interface** for
 > the Cardputer ADV, a **phone-friendly serial interface**, an **SD card session log**, and a **one-command build
