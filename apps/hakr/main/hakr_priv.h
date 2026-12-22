@@ -11,13 +11,14 @@
 #include "freertos/task.h"
 
 #include "hakr.h"
+#include "hakr_sweep.h"
 
 #define HAKR_LOG_LINES 6
 #define HAKR_HIST 40
 
-enum hakr_screen_id { HS_SPLASH, HS_HOME, HS_LIST, HS_MENU, HS_LOCK, HS_HELP, HS_ATTACH };
-enum hakr_mode { HM_IDLE, HM_SCAN, HM_LOCK, HM_BUSY };
-enum hakr_cmd_type { HC_SCAN, HC_LOCK, HC_SELFTEST, HC_XTAL, HC_SAVE };
+enum hakr_screen_id { HS_SPLASH, HS_HOME, HS_LIST, HS_MENU, HS_LOCK, HS_HELP, HS_ATTACH, HS_WATER, HS_FIND };
+enum hakr_mode { HM_IDLE, HM_SCAN, HM_LOCK, HM_BUSY, HM_SWEEP };
+enum hakr_cmd_type { HC_SCAN, HC_LOCK, HC_SELFTEST, HC_XTAL, HC_SAVE, HC_SWEEP };
 
 struct hakr_cmd {
 	enum hakr_cmd_type type;
@@ -59,6 +60,7 @@ struct hakr_state {
 	uint8_t hist[HAKR_HIST];		/* lock SNR history, 0..20 */
 	char log[HAKR_LOG_LINES][96];
 	struct hakr_attach att;
+	struct hakr_sweep sw;
 };
 extern struct hakr_state S;
 

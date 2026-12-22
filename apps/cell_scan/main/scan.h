@@ -44,6 +44,8 @@ void scan_selftest(void);
 /* Non-zero: the scan prints each burst (power, PSS per root), each SSS verdict and each MIB try (`diag`). */
 extern int scan_diag;
 int scan_init(void);
+/* LittleHakr: the two 8 KB burst buffers, free for other use on the scan task while no scan or lock runs. */
+float *scan_scratch(int i);
 
 /* LittleHakr hooks: a front end (LCD, terminal UI) can follow a scan without parsing the console text.
  * The listener runs on the scan task (core 1): copy what you need and return quickly. */

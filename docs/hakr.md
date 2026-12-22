@@ -26,7 +26,8 @@ The console is the native USB port; the UI draws on the LCD and on the terminal 
 
 ## Screens and keys (LCD keyboard and terminal)
 
-A 4 s splash, then the **main menu** (scan, cell list, lock, save to SD, self test, hide IDs, help). `1`-`7` jump to an
+A 4 s splash, then the **main menu** (Radio Vision, Signal Finder, My Phone, scan, cell list, lock, save to SD, self
+test, hide IDs, help). `1`-`9` and `0` jump to an
 item, Enter runs it, **Del** goes back to the menu from every screen.
 
 | Key | Action |
@@ -40,6 +41,12 @@ item, Enter runs it, **Del** goes back to the menu from every screen.
 | `q` | plain `lte>` shell (terminal only); `ui` returns |
 | `W` | terminal width: 40, 52 or 64 columns |
 | `?` | help |
+| `b` | waterfall: 2.4 GHz, B2/25 uplink, B7/41 uplink |
+| up / down | waterfall and finder: receive gain |
+| Enter / `m` | finder: lock the strongest channel / mute |
+
+Radio Vision, Signal Finder and My Phone are receive only (`hakr_sweep.c`): energy per frequency, nothing decoded.
+They reuse the idle scanner's buffers. The speaker (ES8311, `hakr_audio.c`) is started only on the finder screen.
 
 On the Cardputer, arrows are Fn + `;` `,` `.` `/` (up, left, down, right); Fn + `` ` `` is Esc, Del is Backspace.
 The terminal wants a screen of 40-64 columns and 22 rows; `Ctrl-]` quits `./hakr term`.
@@ -64,5 +71,6 @@ rework or a shielded box.
 
 ## What is hardware-tested
 
-On a Cardputer ADV: LCD, keyboard, scan, lock meter, the `c` crystal key and the terminal UI over USB.
-Not yet: saving to the SD card, the lab image, an Android phone terminal.
+On a Cardputer ADV: LCD, keyboard, scan, lock meter, the `c` crystal key, the terminal UI over USB, Radio Vision and Signal Finder
+with the speaker.
+Not yet: My Phone picking up a phone's uplink, saving to the SD card, the lab image, an Android phone terminal.

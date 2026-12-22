@@ -40,6 +40,8 @@ int scan_band(int32_t khz)
 	return 0;
 }
 
+float *scan_scratch(int i) { return i ? g_x1 : g_x0; }
+
 int scan_init(void)
 {
 	/* Two 8 KB buffers, not one 16 KB block: a fragmented heap (the Cardputer image) often has no 16 KB hole. */

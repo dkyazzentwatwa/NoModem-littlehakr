@@ -117,17 +117,21 @@ static void compose_splash(struct hakr_grid *g, int ms)
 	put(g, g->rows - 1, 0, A_DIM, " any key: skip");
 }
 
-enum home_item { HI_SCAN, HI_CELLS, HI_LOCK, HI_SAVE, HI_TEST, HI_HIDE, HI_HELP, HI_ATTACH };
+enum home_item { HI_VISION, HI_FIND, HI_PHONE, HI_SCAN, HI_CELLS, HI_LOCK, HI_SAVE, HI_TEST, HI_HIDE, HI_HELP, HI_ATTACH };
 #ifdef CONFIG_HAKR_TX
 static const enum home_item home_items[] = {HI_ATTACH, HI_HIDE, HI_HELP};
 #else
-static const enum home_item home_items[] = {HI_SCAN, HI_CELLS, HI_LOCK, HI_SAVE, HI_TEST, HI_HIDE, HI_HELP};
+static const enum home_item home_items[] = {HI_VISION, HI_FIND, HI_PHONE, HI_SCAN, HI_CELLS,
+					  HI_LOCK,   HI_SAVE, HI_TEST,  HI_HIDE, HI_HELP};
 #endif
 #define HOME_N ((int)(sizeof(home_items) / sizeof(home_items[0])))
 
 static void home_label(enum home_item it, char *t, size_t n)
 {
 	switch (it) {
+	case HI_VISION: snprintf(t, n, "Radio Vision (Wi-Fi/BT)"); break;
+	case HI_FIND: snprintf(t, n, "Signal Finder"); break;
+	case HI_PHONE: snprintf(t, n, "My Phone (uplink)"); break;
 	case HI_SCAN: snprintf(t, n, "Scan for towers"); break;
 	case HI_CELLS: snprintf(t, n, "Cell list (%d)", S.ncells); break;
 	case HI_LOCK: snprintf(t, n, "Lock on selected cell"); break;
@@ -141,21 +145,136 @@ static void home_label(enum home_item it, char *t, size_t n)
 
 static void compose_home(struct hakr_grid *g)
 {
-	title(g, !S.ready ? "STARTING" : S.mode == HM_SCAN ? "SCANNING" : S.mode == HM_LOCK ? "LOCKED" : S.mode == HM_BUSY ? "TEST" : "READY");
+	title(g, !S.ready ? "STARTING" : S.mode == HM_SCAN ? "SCANNING" : S.mode == HM_LOCK ? "LOCKED" : S.mode == HM_BUSY ? "TEST" : S.mode == HM_SWEEP ? "LIVE" : "READY");
 	put(g, 1, 0, A_DIM, "%s", S.ncells ? "last scan kept" : "pick an action");
 	if (S.hide_ids) put(g, 1, g->cols - 10, A_WARN, "IDs HIDDEN");
 	for (int i = 0; i < HOME_N && 3 + i < g->rows - 2; i++) {
 		char t[32];
 		home_label(home_items[i], t, sizeof(t));
-		put(g, 3 + i, 0, A_NORM | (i == S.home_sel ? A_INV : 0), "%c%d %-30s", i == S.home_sel ? '>' : ' ', i + 1, t);
+		put(g, 3 + i, 0, A_NORM | (i == S.home_sel ? A_INV : 0), "%c%d %-30s", i == S.home_sel ? '>' : ' ', (i + 1) % 10, t);
 	}
 	logs(g, g->rows - 2, 1);
-	footer(g, "up/down  Enter  1-9 jump");
+	footer(g, HOME_N > 9 ? "up/down  Enter  0-9 jump" : "up/down  Enter  1-9 jump");
 }
+
+#ifndef CONFIG_HAKR_TX
+/* ---- Radio Vision, My Phone, Signal Finder (hakr_sweep.c): receive only ---- */
+static void sweep_start(enum hakr_screen_id screen, int band)
+{
+	if (!S.ready || (S.mode != HM_IDLE && S.mode != HM_SWEEP)) {
+		hakr_log(S.ready ? "busy: press x to stop first" : "radio not ready");
+		return;
+	}
+	S.sw.gen++;
+	S.sw.run = true;
+	S.sw.kind = screen == HS_FIND ? SW_FIND : SW_VISION;
+	S.sw.band = band;
+	S.sw.lock = false;
+	S.sw.meter = 0;
+	S.sw.peak_mhz = 0;
+	S.sw.filled = 0;
+	if (!S.sw.gain) S.sw.gain = 40;
+	S.screen = screen;
+	hakr_send(HC_SWEEP, S.sw.gen, 0);
+}
+
+static void compose_water(struct hakr_grid *g, int fe)
+{
+	const struct sw_band *b = &sw_bands[S.sw.band];
+	const int span = sw_steps(b) * SW_STEP_MHZ;
+	title(g, S.sw.band ? "MY PHONE" : "VISION");
+	put(g, 1, 0, A_ACC, "%d", b->lo);
+	put(g, 1, g->cols / 2 - 4, A_DIM, "%d MHz", b->lo + span / 2);
+	put(g, 1, g->cols - 4, A_ACC, "%d", b->lo + span);
+	if (fe != 0 && S.sw.hist) { /* text front end: newest line on top (the LCD draws pixels instead) */
+		static const char lv[] = " .:-=+*#";
+		for (int r = 0; r < g->rows - 3 && r < S.sw.filled; r++) {
+			const uint8_t *row = S.sw.hist + ((S.sw.head - r + SW_ROWS) % SW_ROWS) * (SW_COLS / 2);
+			for (int x = 0; x < g->cols; x++) {
+				int v = 0;
+				for (int c = x * SW_COLS / g->cols; c <= ((x + 1) * SW_COLS - 1) / g->cols; c++) {
+					const int n = c & 1 ? row[c / 2] >> 4 : row[c / 2] & 0x0f;
+					if (n > v) v = n;
+				}
+				g->ch[2 + r][x] = lv[v / 2];
+				g->at[2 + r][x] = v < 4 ? A_DIM : v < 8 ? A_ACC : v < 11 ? A_GOOD : v < 14 ? A_WARN : A_BAD;
+			}
+		}
+	}
+	char f[64];
+	snprintf(f, sizeof(f), "b:band  up/dn:gain %d  Del:menu", S.sw.gain);
+	footer(g, f);
+}
+
+static const char *const digits[11][5] = {
+	{"###", "# #", "# #", "# #", "###"}, {" # ", "## ", " # ", " # ", "###"}, {"###", "  #", "###", "#  ", "###"},
+	{"###", "  #", "###", "  #", "###"}, {"# #", "# #", "###", "  #", "  #"}, {"###", "#  ", "###", "  #", "###"},
+	{"###", "#  ", "###", "# #", "###"}, {"###", "  #", "  #", "  #", "  #"}, {"###", "# #", "###", "# #", "###"},
+	{"###", "# #", "###", "  #", "###"}, {"# #", "  #", " # ", "#  ", "# #"}, /* 10: % */
+};
+
+static void compose_find(struct hakr_grid *g)
+{
+	const int m = S.sw.meter;
+	const uint8_t heat = m < 35 ? A_ACC : m < 65 ? A_WARN : A_BAD;
+	title(g, "FINDER");
+	if (S.sw.lock) put(g, 1, 0, A_GOOD, "locked on %d MHz", S.sw.lock_mhz);
+	else if (S.sw.peak_mhz) put(g, 1, 0, A_ACC, "strongest: %d MHz", S.sw.peak_mhz);
+	else put(g, 1, 0, A_DIM, "listening on 2.4 GHz...");
+	if (S.sw.mute) put(g, 1, g->cols - 6, A_DIM, "muted");
+	const int w = g->cols - 2, k = w * m / 100;
+	for (int r = 3; r <= 6; r++)
+		for (int i = 0; i < w; i++) {
+			g->ch[r][1 + i] = i < k ? ' ' : '.';
+			g->at[r][1 + i] = i < k ? (uint8_t)(A_INV | heat) : A_DIM;
+		}
+	/* big percentage: up to "100%" */
+	int d[4], n = 0;
+	if (m >= 100) d[n++] = 1;
+	if (m >= 10) d[n++] = m / 10 % 10;
+	d[n++] = m % 10;
+	d[n++] = 10;
+	const int x0 = (g->cols - (n * 4 - 1)) / 2;
+	for (int i = 0; i < n; i++)
+		for (int r = 0; r < 5; r++)
+			for (int c = 0; c < 3; c++)
+				if (digits[d[i]][r][c] == '#') g->at[8 + r][x0 + i * 4 + c] = (uint8_t)(A_INV | heat);
+	const char *word = m < 8 ? "no signal" : m < 35 ? "COLD" : m < 60 ? "WARM" : m < 80 ? "HOT" : "BURNING HOT";
+	put(g, 13, (g->cols - (int)strlen(word)) / 2, heat, "%s", word);
+	footer(g, S.sw.lock ? "Enter:unlock m:mute up/dn:gain Del" : "Enter:lock  m:mute  up/dn:gain  Del");
+}
+
+static void sweep_key(int key, bool back)
+{
+	if (back || key == 'x' || key == 'q') {
+		hakr_stop();
+		S.screen = HS_HOME;
+	} else if (key == HK_UP && S.sw.gain < 70) {
+		S.sw.gain += 4;
+	} else if (key == HK_DOWN && S.sw.gain > 8) {
+		S.sw.gain -= 4;
+	} else if (S.screen == HS_WATER && key == 'b') {
+		S.sw.band = (S.sw.band + 1) % sw_nbands;
+		S.sw.filled = 0;
+	} else if (S.screen == HS_FIND && key == 'm') {
+		S.sw.mute = !S.sw.mute;
+	} else if (S.screen == HS_FIND && key == HK_ENTER) {
+		if (S.sw.lock) S.sw.lock = false;
+		else if (S.sw.peak_mhz) S.sw.lock_mhz = S.sw.peak_mhz, S.sw.lock = true;
+	}
+}
+#endif
 
 static void home_go(enum home_item it)
 {
 	switch (it) {
+#ifndef CONFIG_HAKR_TX
+	case HI_VISION: sweep_start(HS_WATER, 0); break;
+	case HI_FIND: sweep_start(HS_FIND, 0); break;
+	case HI_PHONE: sweep_start(HS_WATER, 1); break;
+#else
+	case HI_VISION: case HI_FIND: case HI_PHONE: break;
+#endif
 	case HI_SCAN: S.screen = HS_MENU; break;
 	case HI_CELLS: S.screen = HS_LIST; break;
 	case HI_LOCK:
@@ -294,7 +413,7 @@ static void compose_help(struct hakr_grid *g)
 	static const char *const h[] = {
 		"Del/Esc  back to the menu", "s   pick a band, scan", "l   lock selected cell", "c   (in lock) set crystal", "w   save session to SD", "x   stop scan or lock",
 		"h   hide cell IDs (filming)", "up/down  j/k  move", "W   terminal width (phone)", "q   plain lte> shell (phone)",
-		"Fn+; , . /  = arrows",
+		"Fn+; , . /  = arrows", "Vision: b band. Finder: m mute",
 	};
 	for (int i = 0; i < (int)(sizeof(h) / sizeof(h[0])) && 2 + i < g->rows - 1; i++) put(g, 2 + i, 1, A_NORM, "%s", h[i]);
 	footer(g, "any key: back");
@@ -321,6 +440,12 @@ bool hakr_compose(struct hakr_grid *g, int fe)
 	case HS_SPLASH: break;
 	case HS_HOME: compose_home(g); break;
 	case HS_LIST: compose_list(g); break;
+#ifndef CONFIG_HAKR_TX
+	case HS_WATER: compose_water(g, fe); break;
+	case HS_FIND: compose_find(g); break;
+#else
+	case HS_WATER: case HS_FIND: break;
+#endif
 	case HS_MENU: compose_menu(g); break;
 	case HS_LOCK: compose_lock(g); break;
 	case HS_HELP: compose_help(g); break;
@@ -346,7 +471,8 @@ void hakr_key(int key)
 	case HS_HOME:
 		if (key == HK_UP || key == 'k') S.home_sel = S.home_sel > 0 ? S.home_sel - 1 : 0;
 		else if (key == HK_DOWN || key == 'j') S.home_sel = S.home_sel < HOME_N - 1 ? S.home_sel + 1 : S.home_sel;
-		else if (key >= '1' && key < '1' + HOME_N) S.home_sel = key - '1', home_go(home_items[S.home_sel]);
+		else if (key >= '1' && key <= '9' && key - '1' < HOME_N) S.home_sel = key - '1', home_go(home_items[S.home_sel]);
+		else if (key == '0' && HOME_N > 9) S.home_sel = 9, home_go(home_items[9]);
 		else if (key == HK_ENTER) home_go(home_items[S.home_sel]);
 		else if (key == '?') S.screen = HS_HELP;
 		else if (key == 'h') S.hide_ids = !S.hide_ids;
@@ -357,6 +483,12 @@ void hakr_key(int key)
 		else if (key == 'a') hakr_attach_toggle();
 		else if (key == 'x') hakr_stop();
 		else if (key == 'q') hakr_request_shell();
+		break;
+	case HS_WATER:
+	case HS_FIND:
+#ifndef CONFIG_HAKR_TX
+		sweep_key(key, back);
+#endif
 		break;
 	case HS_HELP:
 		S.screen = HS_HOME;

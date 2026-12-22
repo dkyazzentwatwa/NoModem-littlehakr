@@ -8,6 +8,7 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/spi_master.h"
+#include "hakr_audio.h"
 #include "sdkconfig.h"
 
 #include "hakr_font5x7.h"
@@ -28,6 +29,9 @@ enum { CELL_W = 6, CELL_H = 8, LCD_W = 240, LCD_H = 135, COLS = LCD_W / CELL_W, 
 
 static spi_device_handle_t spi;
 static i2c_master_dev_handle_t kbd;
+static i2c_master_bus_handle_t i2c_bus;
+/* one text row of pixels; the waterfall draws through it too */
+static uint8_t line[LCD_W * CELL_H * 2];
 
 static void lcd_cmd(uint8_t c, const uint8_t *d, size_t n)
 {
@@ -96,7 +100,6 @@ static uint16_t color(uint8_t at, bool fg)
 /* One text row (8 pixel lines) into a 240x8 buffer and out. */
 static void draw_row(const struct hakr_grid *g, int r)
 {
-	static uint8_t line[LCD_W * CELL_H * 2];
 	for (int c = 0; c < COLS && c < g->cols; c++) {
 		const uint8_t at = g->at[r][c];
 		const uint16_t fg = color(at, true), bg = color(at, false);
@@ -114,6 +117,56 @@ static void draw_row(const struct hakr_grid *g, int r)
 	lcd_window(0, r * CELL_H + 3, LCD_W - 1, r * CELL_H + 3 + CELL_H - 1);
 	spi_transaction_t t = {.length = sizeof(line) * 8, .tx_buffer = line, .user = (void *)1};
 	spi_device_polling_transmit(spi, &t);
+}
+
+/* ---- Radio Vision: a spectrum (24 px) over a falling waterfall (40 rows x 2 px), below the MHz line ---- */
+#define GFX_Y 19
+#define SPEC_H 24
+
+static void send_px(int y, int h, size_t n)
+{
+	lcd_window(0, y, LCD_W - 1, y + h - 1);
+	spi_transaction_t t = {.length = n * 8, .tx_buffer = line, .user = (void *)1};
+	spi_device_polling_transmit(spi, &t);
+}
+
+static void put_px(int x, uint16_t c)
+{
+	line[2 * x] = (uint8_t)(c >> 8);
+	line[2 * x + 1] = (uint8_t)c;
+}
+
+static void draw_water(void)
+{
+	static const uint16_t heat[16] = {0x0000, 0x0008, 0x0010, 0x0018, 0x001F, 0x033F, 0x05FF, 0x07F3,
+					  0x07E0, 0x5FE0, 0xAFE0, 0xFFE0, 0xFD00, 0xFB00, 0xF800, 0xFFFF};
+	uint8_t newest[SW_COLS], row[SW_COLS / 2];
+	hakr_lock();
+	memcpy(newest, S.sw.line, sizeof(newest));
+	const int head = S.sw.head, filled = S.sw.filled;
+	hakr_unlock();
+	for (int y = 0; y < SPEC_H; y++) {
+		for (int x = 0; x < LCD_W; x++) {
+			const int v = newest[x / 2];
+			put_px(x, SPEC_H - 1 - y < v * SPEC_H / 256 ? heat[v >> 4] : 0);
+		}
+		send_px(GFX_Y + y, 1, LCD_W * 2);
+	}
+	for (int i = 0; i < SW_ROWS; i++) {
+		bool have = false;
+		hakr_lock();
+		if (S.sw.hist && i < filled) {
+			memcpy(row, S.sw.hist + ((head - i + SW_ROWS) % SW_ROWS) * (SW_COLS / 2), sizeof(row));
+			have = true;
+		}
+		hakr_unlock();
+		for (int x = 0; x < LCD_W; x++) {
+			const int c = x / 2;
+			put_px(x, have ? heat[c & 1 ? row[c / 2] >> 4 : row[c / 2] & 0x0f] : 0);
+		}
+		memcpy(line + LCD_W * 2, line, LCD_W * 2);
+		send_px(GFX_Y + SPEC_H + i * 2, 2, LCD_W * 4);
+	}
 }
 
 /* ---- keyboard: TCA8418, 7 rows x 8 columns, polled ---- */
@@ -135,6 +188,7 @@ static bool kbd_init(void)
 				      .clk_source = I2C_CLK_SRC_DEFAULT, .glitch_ignore_cnt = 7, .flags.enable_internal_pullup = true};
 	i2c_master_bus_handle_t bus;
 	if (i2c_new_master_bus(&bc, &bus) != ESP_OK) return false;
+	i2c_bus = bus;
 	i2c_device_config_t dc = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = TCA_ADDR, .scl_speed_hz = 400000};
 	if (i2c_master_bus_add_device(bus, &dc, &kbd) != ESP_OK) return false;
 	tca_write(0x1D, 0x7F); /* KP_GPIO1: rows 0-6 are matrix rows */
@@ -200,8 +254,17 @@ static void lcd_task(void *arg)
 	g.cols = COLS;
 	g.rows = ROWS;
 	memset(&shown, 0xff, sizeof(shown));
+	bool was_water = false;
+	uint32_t drawn_seq = 0;
 	for (;;) {
 		if (have_kbd) kbd_poll();
+		hakr_lock();
+		const enum hakr_screen_id screen = S.screen;
+		const uint32_t seq = S.sw.seq;
+		hakr_unlock();
+		if (was_water && screen != HS_WATER) memset(&shown, 0xff, sizeof(shown)); /* wipe the pixels */
+		was_water = screen == HS_WATER;
+		hakr_beep_set(screen == HS_FIND, i2c_bus);
 		if (hakr_compose(&g, 0) || shown.ch[0][0] == (char)0xff) {
 			for (int r = 0; r < ROWS; r++)
 				if (memcmp(g.ch[r], shown.ch[r], COLS) || memcmp(g.at[r], shown.at[r], COLS)) {
@@ -211,6 +274,7 @@ static void lcd_task(void *arg)
 				}
 			shown.ch[0][0] = g.ch[0][0];
 		}
+		if (screen == HS_WATER && seq != drawn_seq) drawn_seq = seq, draw_water();
 		vTaskDelay(pdMS_TO_TICKS(25));
 	}
 }

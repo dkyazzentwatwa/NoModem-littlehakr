@@ -231,6 +231,10 @@ static void scan_task(void *arg)
 			break;
 		}
 		case HC_SAVE: run_save(); break;
+		case HC_SWEEP:
+			hakr_sweep_run(c.a);
+			(void)esp_sdr_rx_set_gain(40);
+			break;
 		case HC_SELFTEST:
 			hakr_lock();
 			S.mode = HM_BUSY;
@@ -254,7 +258,11 @@ int hakr_send(enum hakr_cmd_type type, int a, int b)
 
 
 void hakr_console_grabbed(bool on) { scan_console_stop = !on; }
-void hakr_stop(void) { scan_cancel = S.mode != HM_IDLE; }
+void hakr_stop(void)
+{
+	S.sw.run = false;
+	scan_cancel = S.mode != HM_IDLE;
+}
 void hakr_attach_toggle(void) {} /* the scan image has no lab link */
 
 int hakr_init(void)

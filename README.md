@@ -81,6 +81,9 @@ On Android, use any USB serial terminal app with the board on a USB-C OTG cable.
 
    | Menu item | What it does |
    |---|---|
+   | Radio Vision (Wi-Fi/BT) | A live, colorful waterfall of everything on 2.4 GHz |
+   | Signal Finder | A hot-and-cold meter with beeps, to hunt down a signal |
+   | My Phone (uplink) | The waterfall on the frequencies your own phone transmits on |
    | Scan for towers | Pick a band, then it searches for towers (1 to 2 minutes for one band) |
    | Cell list | The towers found by the last scan |
    | Lock on selected cell | A live signal meter for one tower, updated every second |
@@ -89,13 +92,13 @@ On Android, use any USB serial terminal app with the board on a USB-C OTG cable.
    | Hide IDs | Turns on filming mode (see below) |
    | Help and keys | Shows the keys |
 
-3. Press a number to jump to an item, **Enter** to run it, and **Del** to go back.
+3. Press a number (`1`-`9`, or `0` for the tenth) to jump to an item, **Enter** to run it, and **Del** to go back.
 
 ### Keys
 
 | Key | Action |
 |---|---|
-| `1`-`7`, arrows (Fn + `;` `,` `.` `/`), Enter | Move and choose |
+| `0`-`9`, arrows (Fn + `;` `,` `.` `/`), Enter | Move and choose |
 | `Del` | Go back to the menu |
 | `s` | Pick a band and scan |
 | `l` | Lock on the highlighted cell |
@@ -104,6 +107,9 @@ On Android, use any USB serial terminal app with the board on a USB-C OTG cable.
 | `h` | Hide IDs on or off |
 | `c` | (on the lock screen) set the crystal from this cell |
 | `?` | Help |
+| `b` | (waterfall) change band: 2.4 GHz, B2/25 uplink, B7/41 uplink |
+| up / down | (waterfall, finder) more or less gain |
+| Enter, `m` | (finder) lock onto the strongest channel, mute |
 
 ### Which band should I scan?
 
@@ -160,6 +166,20 @@ Cell numbers, area codes and operator codes can point to where you are. Turn on 
 screen recording or photo. It masks the PCI as `###` and the network, area and cell codes as `*`. It also masks
 them in saved CSV files.
 
+## Radio Vision, Signal Finder and My Phone
+
+These three show **energy on the air, never content**. Nothing is decoded: no names, no messages, no data.
+
+- **Radio Vision:** frequency runs left to right (2400 to 2484 MHz), time falls downward. Black is quiet, then
+  blue, green, yellow, red and white as it gets stronger. Try a speed test on your phone over 2.4 GHz Wi-Fi, a
+  Bluetooth speaker, or a running microwave oven.
+- **Signal Finder:** a percentage and bar that rise as you get closer to the strongest transmitter, with beeps
+  that speed up. Press **Enter** to lock onto that channel. If it reads very high everywhere, press **down** to
+  lower the gain. For a game, hide a phone running a hotspot and a video stream, then find it.
+- **My Phone:** the waterfall on two cellular uplink bands (1850-1915 and 2500-2570 MHz). It lights up only if
+  your phone happens to use one of those bands, and many phones will not. Other uplink bands are out of the
+  radio's reach. Turn off Wi-Fi on the phone and start an upload to try it.
+
 ## Saving a session
 
 Choose **Save session to SD** (or press `w` in the cell list). The card must be **FAT-formatted**. The file goes
@@ -174,10 +194,11 @@ Stop a scan before saving.
 
 | Works on a real Cardputer ADV | Not tested yet |
 |---|---|
-| Screen, keyboard, scan, lock meter | Saving to the SD card |
+| Screen, keyboard, scan, lock meter, Radio Vision, Signal Finder with beeps | Saving to the SD card |
 | Finding cells in the US AWS band | The lab (transmit) image |
 | Terminal UI over USB | Android phone terminal |
 | Crystal key (`c`) | The self test result on this board |
+| | My Phone picking up a phone's uplink |
 
 If you try something that is not tested, please [open an issue](../../issues) and say what happened.
 
